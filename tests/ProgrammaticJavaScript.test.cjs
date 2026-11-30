@@ -8,6 +8,14 @@ const source = fs.readFileSync(path.join(__dirname, '../assets/js/programmatic.j
 
 const ERROR_MESSAGE = 'solve failed';
 
+// The script's timers, run by hand: a test decides whether a timer has fired
+// before the next press, which real timers leave to the event loop.
+let timers = [];
+
+function runTimers() {
+    while (timers.length) timers.shift()();
+}
+
 // The shared programmatic helper solves once and writes that token into every
 // cap-token field on the page. Fluent Forms, wpDiscuz and WPForms fields are
 // owned by fluent-forms.js, wpdiscuz.js and wpforms.js, which need one
@@ -18,6 +26,7 @@ const ERROR_MESSAGE = 'solve failed';
 function fixture(solves = []) {
     const handlers = {};
     const outcomes = [...solves];
+    timers = [];
 
     class Message {
         constructor() {
@@ -39,6 +48,7 @@ function fixture(solves = []) {
                 insertAdjacentElement(position, element) { this.nextElementSibling = element; },
             };
             this.submissions = 0;
+            this.handlers = handlers;
         }
 
         get message() { return this.field.nextElementSibling; }
@@ -50,7 +60,7 @@ function fixture(solves = []) {
         requestSubmit(submitter) {
             if (++this.submissions > 5) return;
             this.submitter = submitter;
-            handlers.submit(submitOf(this, submitter));
+            press(this, submitter);
         }
     }
 
@@ -66,6 +76,7 @@ function fixture(solves = []) {
         addEventListener: (name, handler) => { handlers[name] = handler; },
     };
     const window = {
+        addEventListener: (name, handler) => { handlers[name] = handler; },
         CAP_CAPTCHA_PROGRAMMATIC: { apiEndpoint: 'https://example.test/', tokenField: 'cap-token', errorMessage: ERROR_MESSAGE },
         Cap: class {
             solve() {
@@ -75,17 +86,41 @@ function fixture(solves = []) {
             }
         },
     };
-    vm.runInNewContext(source, { window, document, HTMLFormElement: Form, setTimeout });
+    vm.runInNewContext(source, { window, document, HTMLFormElement: Form, setTimeout: (callback) => { timers.push(callback); } });
 
     return { plain, fluent, wpdiscuz, wpforms, elementor, handlers };
 }
 
 function submitOf(form, submitter = null) {
-    return { target: form, submitter, preventDefault() { this.prevented = true; } };
+    return {
+        target: form,
+        submitter,
+        defaultPrevented: false,
+        preventDefault() { this.prevented = this.defaultPrevented = true; },
+        stopImmediatePropagation() { this.stopped = true; },
+    };
 }
 
+// What a browser does with a submit: the script under test hears it first
+// (capture on the document), then, unless it stopped the event, the form's own
+// script, which sends the fields by fetch and keeps the page (Contact Form 7).
+function press(form, submitter = null) {
+    const event = submitOf(form, submitter);
+    form.handlers.submit(event);
+    if (!event.stopped && form.sent) {
+        form.sent.push(form.field.value);
+        event.preventDefault();
+    }
+
+    return event;
+}
+
+// Lets everything finish: pending timers, the solves they start, and what follows those.
 async function settle() {
-    await new Promise((resolve) => setImmediate(resolve));
+    for (let round = 0; round < 2; round++) {
+        runTimers();
+        await new Promise((resolve) => setImmediate(resolve));
+    }
 }
 
 test('the shared token is written to ordinary forms but not to Fluent Forms, wpDiscuz or WPForms fields', async () => {
@@ -177,4 +212,115 @@ test('a solve that answers without a token counts as failed', async () => {
 
     assert.equal(context.plain.field.value, 'shared-token');
     assert.equal(context.plain.submissions, 1);
+});
+
+test('a form that stays on the page sends a new token with every attempt', async () => {
+    const context = fixture(['first-token', 'second-token', 'third-token']);
+    context.plain.sent = [];
+    await settle();
+
+    press(context.plain);
+    await settle();
+    press(context.plain);
+    await settle();
+    press(context.plain);
+    await settle();
+
+    assert.deepEqual(context.plain.sent, ['first-token', 'second-token', 'third-token']);
+});
+
+test('a form that stays on the page gets its next token without a second press', async () => {
+    const context = fixture(['first-token', 'second-token']);
+    context.plain.sent = [];
+    await settle();
+
+    press(context.plain);
+    await settle();
+
+    assert.equal(context.plain.field.value, 'second-token');
+});
+
+test('a form that leaves the page solves no second token', async () => {
+    const context = fixture(['first-token', 'second-token']);
+    await settle();
+
+    context.handlers.submit(submitOf(context.plain));
+    await settle();
+
+    assert.equal(context.plain.field.value, 'first-token');
+});
+
+test('an attempt made before the next token is there waits for it', async () => {
+    const context = fixture(['first-token', 'second-token']);
+    context.plain.sent = [];
+    await settle();
+
+    press(context.plain);
+    // The form's script has kept the page and the next solve has started, not answered.
+    runTimers();
+    const early = press(context.plain);
+    await settle();
+
+    assert.equal(early.stopped, true);
+    assert.deepEqual(context.plain.sent, ['first-token', 'second-token']);
+});
+
+test('a second click on a form that leaves the page is not held and solves nothing', async () => {
+    const context = fixture(['first-token', 'second-token']);
+    await settle();
+
+    context.handlers.submit(submitOf(context.plain));
+    await settle();
+    const again = submitOf(context.plain);
+    context.handlers.submit(again);
+    await settle();
+
+    assert.equal(again.prevented, undefined);
+    assert.equal(context.plain.submissions, 0);
+    assert.equal(context.plain.field.value, 'first-token');
+});
+
+test('a page that came back from the back/forward cache does not send its spent token again', async () => {
+    const context = fixture(['first-token', 'second-token']);
+    await settle();
+
+    context.handlers.submit(submitOf(context.plain));
+    await settle();
+    context.handlers.pageshow({ persisted: true });
+    const again = submitOf(context.plain);
+    context.handlers.submit(again);
+    await settle();
+
+    assert.equal(again.prevented, true);
+    assert.equal(context.plain.field.value, 'second-token');
+    assert.equal(context.plain.submissions, 1);
+});
+
+test('a form whose markup was replaced after it left gets a new token for the empty field', async () => {
+    const context = fixture(['first-token', 'second-token']);
+    await settle();
+
+    context.handlers.submit(submitOf(context.plain));
+    await settle();
+    // Gravity Forms posting into its iframe: the answer brings a new, empty field.
+    context.plain.field.value = '';
+    context.handlers.submit(submitOf(context.plain));
+    await settle();
+
+    assert.equal(context.plain.field.value, 'second-token');
+    assert.equal(context.plain.submissions, 1);
+});
+
+test('a solver that answers with the spent token again counts as failed', async () => {
+    const context = fixture(['first-token', 'first-token', 'first-token']);
+    context.plain.sent = [];
+    await settle();
+
+    press(context.plain);
+    await settle();
+    press(context.plain);
+    await settle();
+
+    assert.deepEqual(context.plain.sent, ['first-token']);
+    assert.equal(context.plain.message.hidden, false);
 });
