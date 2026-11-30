@@ -14,6 +14,10 @@ All notable changes to this project will be documented in this file.
 
 - A widget rendered after the head of a block theme never started. Block themes print script modules in the head, so a form that is only rendered in the footer, such as an Elementor form inside a popup, enqueued the widget module too late: the element was on the page without its script. `Asset/Enqueuer` now prints the enqueued modules again on `wp_footer` in that case, and likewise when a widget is first rendered inside the footer of a classic theme, where WordPress has printed its modules by then. Reproduced and tested with a popup on a block theme; with Elementor popups on a classic theme the widget loaded without the change. Found with the Elementor Pro integration; it applies to every integration whose form a theme or plugin renders in the footer.
 
+### Changed
+
+- The bundled widget is now cap-widget 0.1.65 (was 0.1.63). It unpacks its solver in browsers whose `deflate-raw` decompression fails, stops listening for interaction once a token is solved, and leaves the query string and fragment out of the page address and referrer in the error report a visitor can send to the Cap server.
+
 ## [1.9.1] - 2026-11-26
 
 ### Security
