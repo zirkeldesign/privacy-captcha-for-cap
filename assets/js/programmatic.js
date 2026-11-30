@@ -10,6 +10,10 @@
  * A solve that fails shows `errorMessage` under every field and leaves the
  * form on the page. The next submit solves again.
  *
+ * A Cap token is single-use. Once a form went out with it, the token counts
+ * as spent, so a form that stays on the page (Contact Form 7, a Gravity Forms
+ * AJAX form) sends a new one with its next attempt.
+ *
  * Reads its config from `window.CAP_CAPTCHA_PROGRAMMATIC`. Depends on the
  * widget script exposing `window.Cap` (the cap-widget package does so).
  */
@@ -38,6 +42,8 @@
         var attempt = null;
         // Forms whose submit is being held, so a second click sends nothing twice.
         var held = new WeakSet();
+        // The token the last form went out with.
+        var spent = null;
 
         // Fluent Forms, wpDiscuz and WPForms fields belong to their own scripts,
         // which need one single-use token per form and show their own error.
@@ -91,6 +97,7 @@
 
             attempt = promise;
             promise.then(function (result) {
+                promise.token = result.token;
                 ownedFields().forEach(function (field) {
                     field.value = result.token;
                 });
@@ -108,10 +115,27 @@
             var form = event.target;
             if (!(form instanceof HTMLFormElement)) return;
             var field = form.querySelector('input[name="' + fieldName + '"]');
-            if (!field || field.value) return;
-            if (!isOwned(field)) return;
+            if (!field || !isOwned(field)) return;
+
+            if (field.value && field.value !== spent) {
+                // This token leaves with the form. It stays in the fields, for
+                // a script that reads them late, and counts as no token from
+                // here on.
+                spent = field.value;
+                if (attempt && attempt.token === spent) attempt = null;
+                // Only after the event has run is it known whether the form
+                // stays on the page (its script sent it and prevented the
+                // default). Then the next token is solved right away; a page
+                // that is being left does not pay for a solve nobody uses.
+                setTimeout(function () {
+                    if (event.defaultPrevented && !attempt) solve();
+                }, 0);
+                return;
+            }
 
             event.preventDefault();
+            // A script that sends the form itself must not send this attempt without a token.
+            event.stopImmediatePropagation();
             if (held.has(form)) return;
             held.add(form);
             // Without it the form goes out without the name and value of the

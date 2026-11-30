@@ -39,6 +39,7 @@ function fixture(solves = []) {
                 insertAdjacentElement(position, element) { this.nextElementSibling = element; },
             };
             this.submissions = 0;
+            this.handlers = handlers;
         }
 
         get message() { return this.field.nextElementSibling; }
@@ -50,7 +51,7 @@ function fixture(solves = []) {
         requestSubmit(submitter) {
             if (++this.submissions > 5) return;
             this.submitter = submitter;
-            handlers.submit(submitOf(this, submitter));
+            press(this, submitter);
         }
     }
 
@@ -81,7 +82,27 @@ function fixture(solves = []) {
 }
 
 function submitOf(form, submitter = null) {
-    return { target: form, submitter, preventDefault() { this.prevented = true; } };
+    return {
+        target: form,
+        submitter,
+        defaultPrevented: false,
+        preventDefault() { this.prevented = this.defaultPrevented = true; },
+        stopImmediatePropagation() { this.stopped = true; },
+    };
+}
+
+// What a browser does with a submit: the script under test hears it first
+// (capture on the document), then, unless it stopped the event, the form's own
+// script, which sends the fields by fetch and keeps the page (Contact Form 7).
+function press(form, submitter = null) {
+    const event = submitOf(form, submitter);
+    form.handlers.submit(event);
+    if (!event.stopped && form.sent) {
+        form.sent.push(form.field.value);
+        event.preventDefault();
+    }
+
+    return event;
 }
 
 async function settle() {
@@ -176,5 +197,58 @@ test('a solve that answers without a token counts as failed', async () => {
     await settle();
 
     assert.equal(context.plain.field.value, 'shared-token');
+    assert.equal(context.plain.submissions, 1);
+});
+
+test('a form that stays on the page sends a new token with every attempt', async () => {
+    const context = fixture(['first-token', 'second-token', 'third-token']);
+    context.plain.sent = [];
+    await settle();
+
+    press(context.plain);
+    await settle();
+    press(context.plain);
+    await settle();
+    press(context.plain);
+    await settle();
+
+    assert.deepEqual(context.plain.sent, ['first-token', 'second-token', 'third-token']);
+});
+
+test('an attempt made before the next token is there waits for it', async () => {
+    const context = fixture(['first-token', 'second-token']);
+    context.plain.sent = [];
+    await settle();
+
+    press(context.plain);
+    const early = press(context.plain);
+    await settle();
+
+    assert.equal(early.stopped, true);
+    assert.deepEqual(context.plain.sent, ['first-token', 'second-token']);
+});
+
+test('a form that leaves the page does not solve a second token', async () => {
+    const context = fixture(['first-token', 'second-token']);
+    await settle();
+
+    context.handlers.submit(submitOf(context.plain));
+    await settle();
+
+    assert.equal(context.plain.field.value, 'first-token');
+});
+
+test('a spent token left in the field of a page that came back is not sent again', async () => {
+    const context = fixture(['first-token', 'second-token']);
+    await settle();
+
+    context.handlers.submit(submitOf(context.plain));
+    await settle();
+    const again = submitOf(context.plain);
+    context.handlers.submit(again);
+    await settle();
+
+    assert.equal(again.prevented, true);
+    assert.equal(context.plain.field.value, 'second-token');
     assert.equal(context.plain.submissions, 1);
 });
