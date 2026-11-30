@@ -199,7 +199,7 @@ final class UltimateMember implements Integration
     }
 
     /**
-     * @param  array<string, mixed>  $submitted  UM's unslashed copy of the POST.
+     * @param  array<string, mixed>  $submitted  UM's unslashed copy of the POST. From UM 2.14.3 the reset form's copy holds only UM's own fields.
      * @return bool Whether the submission may go on.
      */
     private function passes(array $submitted): bool
@@ -209,8 +209,8 @@ final class UltimateMember implements Integration
             return true;
         }
 
-        $raw = $submitted['cap-token'] ?? '';
-        $token = is_string($raw) ? sanitize_text_field($raw) : '';
+        $raw = $submitted['cap-token'] ?? null;
+        $token = is_string($raw) ? sanitize_text_field($raw) : $this->verifier->currentToken();
 
         if ($this->verifier->verifyToken($token, $this->id())) {
             return true;
