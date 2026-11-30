@@ -177,13 +177,18 @@ jobs:
         run: composer test:integration -- tests/Integration/WpDiscuzFlowTest.php --fail-on-skipped
 
   ultimate-member:
-    name: Ultimate Member integration
+    name: Ultimate Member ${{ matrix.ultimate-member }} integration
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # 2.14.3 rebuilt the password reset handler; 2.14.2 is the last release with the old one.
+        ultimate-member: ['2.14.2', '2.14.3']
     env:
       CAP_WP_VERSION: '7.1.4'
       CAP_UM_ONLY: '1'
-      ULTIMATE_MEMBER_VERSION: '2.14.2'
+      ULTIMATE_MEMBER_VERSION: ${{ matrix.ultimate-member }}
     steps:
       - uses: actions/checkout@v4
         with:
