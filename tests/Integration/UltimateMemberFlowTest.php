@@ -5,11 +5,13 @@ declare(strict_types=1);
 use ZirkelDesign\CapCaptcha\Settings;
 
 /*
- * Runs Ultimate Member's own form handlers (UM()->form()->form_init() and
- * UM()->password()->handle_reset_password_form(), before 2.14.3
- * UM()->password()->form_init()) in this process. UM redirects and exits once a
- * submission is valid, so the hook that would start that throws instead: a
- * CapUmReached means UM accepted the submission.
+ * Runs Ultimate Member's own form handlers in this process:
+ * UM()->form()->form_init() for login and registration, and for the reset form
+ * UM()->password()->handle_reset_password_form(), which was
+ * UM()->password()->form_init() before 2.14.3.
+ *
+ * UM redirects and exits once a submission is valid, so the hook that would
+ * start that throws instead: a CapUmReached means UM accepted the submission.
  */
 
 final class CapUmReached extends RuntimeException {}
@@ -81,13 +83,15 @@ function capUmResetPost(?string $token): array
     ];
 }
 
-/** Answers Cap's /siteverify: true verifies, false rejects. */
+/** Answers Cap's /siteverify: true verifies, false rejects. The tokens it was asked about are kept in $GLOBALS['capUmAsked']. */
 function capUmCap(bool $verified): void
 {
     add_filter('pre_http_request', static function ($preempt, $args, $url) use ($verified) {
         if ($preempt !== false || ! str_contains((string) $url, '/siteverify')) {
             return $preempt;
         }
+
+        $GLOBALS['capUmAsked'][] = json_decode((string) $args['body'], true)['response'] ?? null;
 
         return [
             'headers' => [],
@@ -131,6 +135,7 @@ beforeEach(function (): void {
     delete_user_meta((int) $janeId, 'password_rst_attempts');
 
     add_filter('cap_captcha_protect_ultimate_member', '__return_true');
+    $GLOBALS['capUmAsked'] = [];
     capUmStopAt('um_user_login');
     capUmStopAt('um_registration_complete');
     capUmStopAt('um_reset_password_process_hook');
@@ -287,7 +292,8 @@ it('checks the token on the password reset form', function (bool $verified, ?str
 
     expect($result)->toBe($verified
         ? ['reached' => 'um_reset_password_process_hook']
-        : ['cap-token' => 'CAPTCHA verification failed. Please try again.']);
+        : ['cap-token' => 'CAPTCHA verification failed. Please try again.'])
+        ->and($GLOBALS['capUmAsked'])->toBe($token === null ? [] : [$token]);
 })->with(['valid' => [true, 'reset-ok'], 'rejected' => [false, 'reset-bad'], 'missing' => [false, null]]);
 
 it('does not count tokenless reset requests against the reset limit or say the limit exists', function (): void {

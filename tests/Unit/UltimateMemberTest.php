@@ -227,7 +227,8 @@ it('reads the token from the request when UM hands the reset hook only its own f
     capUltimateMember()->validateReset(['mode' => 'password', 'username_b' => 'jane']);
 
     expect($GLOBALS['__cap_removed_actions'])->toBe([])
-        ->and(capUmErrors())->toBeNull();
+        ->and(capUmErrors())->toBeNull()
+        ->and(json_decode((string) $GLOBALS['__cap_remote_last_request']['args']['body'], true)['response'])->toBe('from-the-request');
 });
 
 it('leaves only the CAPTCHA error after a failed registration, so it tells nothing about existing accounts', function (): void {
