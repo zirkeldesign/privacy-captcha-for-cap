@@ -183,7 +183,7 @@ jobs:
     env:
       CAP_WP_VERSION: '7.1.4'
       CAP_UM_ONLY: '1'
-      ULTIMATE_MEMBER_VERSION: '2.14.2'
+      ULTIMATE_MEMBER_VERSION: '2.14.3'
     steps:
       - uses: actions/checkout@v4
         with:

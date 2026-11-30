@@ -220,6 +220,16 @@ it('keeps UM from counting a failed reset request against the reset limit', func
     ]);
 });
 
+it('reads the token from the request when UM hands the reset hook only its own fields', function (): void {
+    $GLOBALS['__cap_remote_response'] = ['body' => '{"success":true}'];
+    $_POST = ['cap-token' => 'from-the-request'];
+
+    capUltimateMember()->validateReset(['mode' => 'password', 'username_b' => 'jane']);
+
+    expect($GLOBALS['__cap_removed_actions'])->toBe([])
+        ->and(capUmErrors())->toBeNull();
+});
+
 it('leaves only the CAPTCHA error after a failed registration, so it tells nothing about existing accounts', function (): void {
     $GLOBALS['__cap_remote_response'] = ['body' => '{"success":false}'];
     $integration = capUltimateMember();

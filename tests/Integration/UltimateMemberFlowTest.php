@@ -6,6 +6,7 @@ use ZirkelDesign\CapCaptcha\Settings;
 
 /*
  * Runs Ultimate Member's own form handlers (UM()->form()->form_init() and
+ * UM()->password()->handle_reset_password_form(), before 2.14.3
  * UM()->password()->form_init()) in this process. UM redirects and exits once a
  * submission is valid, so the hook that would start that throws instead: a
  * CapUmReached means UM accepted the submission.
@@ -34,7 +35,11 @@ function capUmSubmit(array $post, bool $reset = false): array
     UM()->form()->errors = null;
 
     try {
-        $reset ? UM()->password()->form_init() : UM()->form()->form_init();
+        match (true) {
+            ! $reset => UM()->form()->form_init(),
+            method_exists(UM()->password(), 'handle_reset_password_form') => UM()->password()->handle_reset_password_form(),
+            default => UM()->password()->form_init(),
+        };
     } catch (CapUmReached $reached) {
         return ['reached' => $reached->getMessage()];
     }
@@ -57,6 +62,22 @@ function capUmPost(string $mode, array $fields): array
         'um_request' => '',
         '_wpnonce' => wp_create_nonce("um_{$mode}_form{$formId}"),
         ...array_combine(array_map(static fn (string $key): string => "{$key}-{$formId}", array_keys($fields)), $fields),
+    ];
+}
+
+/**
+ * The reset form as the browser posts it. UM 2.14.3 redirects a reset without
+ * its nonce and hands its hooks only the fields it expects, without `cap-token`.
+ *
+ * @return array<string, string>
+ */
+function capUmResetPost(?string $token): array
+{
+    return [
+        '_um_password_reset' => '1',
+        '_wpnonce' => wp_create_nonce('um_password_reset_form'),
+        'username_b' => 'umjane',
+        ...($token === null ? [] : ['cap-token' => $token]),
     ];
 }
 
@@ -259,15 +280,15 @@ it('rejects a registration without a valid token', function (): void {
         ->and(get_user_by('login', $login))->toBeFalse();
 });
 
-it('checks the token on the password reset form', function (bool $verified): void {
+it('checks the token on the password reset form', function (bool $verified, ?string $token): void {
     capUmCap($verified);
 
-    $result = capUmSubmit(['_um_password_reset' => '1', 'username_b' => 'umjane', 'cap-token' => $verified ? 'reset-ok' : 'reset-bad'], true);
+    $result = capUmSubmit(capUmResetPost($token), true);
 
     expect($result)->toBe($verified
         ? ['reached' => 'um_reset_password_process_hook']
         : ['cap-token' => 'CAPTCHA verification failed. Please try again.']);
-})->with(['valid' => [true], 'rejected' => [false]]);
+})->with(['valid' => [true, 'reset-ok'], 'rejected' => [false, 'reset-bad'], 'missing' => [false, null]]);
 
 it('does not count tokenless reset requests against the reset limit or say the limit exists', function (): void {
     capUmCap(false);
@@ -275,12 +296,12 @@ it('does not count tokenless reset requests against the reset limit or say the l
 
     $answers = [];
     foreach (range(1, 4) as $attempt) {
-        $answers[] = capUmSubmit(['_um_password_reset' => '1', 'username_b' => 'umjane', 'cap-token' => "flood-{$attempt}"], true);
+        $answers[] = capUmSubmit(capUmResetPost("flood-{$attempt}"), true);
     }
 
     remove_all_filters('pre_http_request', 10);
     capUmCap(true);
-    $legit = capUmSubmit(['_um_password_reset' => '1', 'username_b' => 'umjane', 'cap-token' => 'after-flood-ok'], true);
+    $legit = capUmSubmit(capUmResetPost('after-flood-ok'), true);
 
     expect(array_unique($answers, SORT_REGULAR))->toBe([['cap-token' => 'CAPTCHA verification failed. Please try again.']])
         ->and((int) get_user_meta($jane->ID, 'password_rst_attempts', true))->toBe(0)
