@@ -13,7 +13,9 @@
  * A Cap token is single-use. Once a submit event carried it out with a form,
  * the token counts as spent, so a form that stays on the page (Contact Form 7,
  * a Gravity Forms AJAX form) sends a new one with its next attempt. A form a
- * script sends without a submit event never passes here.
+ * script sends without a submit event never passes the listener; Gravity
+ * Forms does that, so its forms get their next token when they are rendered
+ * again.
  *
  * Reads its config from `window.CAP_CAPTCHA_PROGRAMMATIC`. Depends on the
  * widget script exposing `window.Cap` (the cap-widget package does so).
@@ -114,6 +116,58 @@
         }
 
         solve();
+
+        // Gravity Forms sends a form with form.submit(), which fires no submit
+        // event. Whether the token on hand went out with a form is not known
+        // here, so it counts as spent and the next one is solved.
+        function renew() {
+            // A solve in flight fills the fields when it answers.
+            if (attempt && !attempt.token) return;
+            if (attempt) spent = attempt.token;
+            // The page is still here, whatever the submit listener assumed.
+            left = false;
+            solve();
+        }
+
+        // Where Gravity Forms has this filter (its changelog names it from
+        // 2.9.5) a submission waits for it, so a press that comes before the
+        // token goes out with it. Older versions send such a press without
+        // one and recover with the next render.
+        // shortcut: a solve that never answers keeps the form waiting, as in the submit listener below; add a timeout to solve() if that is ever reported.
+        var filtered = false;
+        function holdGravityForms() {
+            var utils = window.gform && window.gform.utils;
+            if (filtered || !utils || typeof utils.addAsyncFilter !== 'function') return;
+            filtered = true;
+            utils.addAsyncFilter('gform/submission/pre_submission', function (data) {
+                var field = data && !data.abort && data.form ? data.form.querySelector('input[name="' + fieldName + '"]') : null;
+                if (!field || !isOwned(field) || (field.value && field.value !== spent)) return data;
+
+                return (attempt || solve()).then(function (result) {
+                    field.value = result.token;
+                    return data;
+                }, function () {
+                    // The message is up; the form must not go out without a token.
+                    data.abort = true;
+                    return data;
+                });
+            });
+        }
+
+        if (typeof window.jQuery === 'function') {
+            // An AJAX answer puts a new, empty field on the page.
+            window.jQuery(document).on('gform_post_render', function () {
+                // Gravity Forms' own scripts may load after this one.
+                holdGravityForms();
+                if (ownedFields().some(function (field) { return !field.value; })) renew();
+            });
+            // A form that was accepted took the token with it; a second form
+            // on the page still holds that token.
+            window.jQuery(document).on('gform_confirmation_loaded', function () {
+                if (ownedFields().length) renew();
+            });
+        }
+        holdGravityForms();
 
         // A page that comes back from the back/forward cache is on the page
         // again, with the spent token still in its fields.
