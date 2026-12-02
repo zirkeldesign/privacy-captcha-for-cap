@@ -124,13 +124,39 @@
             // A solve in flight fills the fields when it answers.
             if (attempt && !attempt.token) return;
             if (attempt) spent = attempt.token;
-            attempt = null;
+            // The page is still here, whatever the submit listener assumed.
+            left = false;
             solve();
+        }
+
+        // From Gravity Forms 2.9 on a submission waits for this filter, so a
+        // press that comes before the token goes out with it. Older versions
+        // send such a press without one and recover with the next render.
+        var filtered = false;
+        function holdGravityForms() {
+            var utils = window.gform && window.gform.utils;
+            if (filtered || !utils || typeof utils.addAsyncFilter !== 'function') return;
+            filtered = true;
+            utils.addAsyncFilter('gform/submission/pre_submission', function (data) {
+                var field = data && !data.abort && data.form ? data.form.querySelector('input[name="' + fieldName + '"]') : null;
+                if (!field || !isOwned(field) || (field.value && field.value !== spent)) return data;
+
+                return (attempt || solve()).then(function (result) {
+                    field.value = result.token;
+                    return data;
+                }, function () {
+                    // The message is up; the form must not go out without a token.
+                    data.abort = true;
+                    return data;
+                });
+            });
         }
 
         if (typeof window.jQuery === 'function') {
             // An AJAX answer puts a new, empty field on the page.
             window.jQuery(document).on('gform_post_render', function () {
+                // Gravity Forms' own scripts may load after this one.
+                holdGravityForms();
                 if (ownedFields().some(function (field) { return !field.value; })) renew();
             });
             // A form that was accepted took the token with it; a second form
@@ -139,6 +165,7 @@
                 if (ownedFields().length) renew();
             });
         }
+        holdGravityForms();
 
         // A page that comes back from the back/forward cache is on the page
         // again, with the spent token still in its fields.
