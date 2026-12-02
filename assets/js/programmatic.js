@@ -129,9 +129,11 @@
             solve();
         }
 
-        // From Gravity Forms 2.9 on a submission waits for this filter, so a
-        // press that comes before the token goes out with it. Older versions
-        // send such a press without one and recover with the next render.
+        // Where Gravity Forms has this filter (its changelog names it from
+        // 2.9.5) a submission waits for it, so a press that comes before the
+        // token goes out with it. Older versions send such a press without
+        // one and recover with the next render.
+        // shortcut: a solve that never answers keeps the form waiting, as in the submit listener below; add a timeout to solve() if that is ever reported.
         var filtered = false;
         function holdGravityForms() {
             var utils = window.gform && window.gform.utils;

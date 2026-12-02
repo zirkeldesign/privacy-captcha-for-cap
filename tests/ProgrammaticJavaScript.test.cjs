@@ -525,3 +525,12 @@ test('the Gravity Forms filter is added once, however often a form is rendered',
 
     assert.equal(context.counts.filters, 1);
 });
+
+test('a Gravity Forms submission another filter already aborted is passed on as it is', async () => {
+    const context = fixture(['first-token']);
+
+    const data = context.handlers[PRE_SUBMISSION]({ form: context.plain, abort: true });
+
+    assert.equal(typeof data.then, 'undefined');
+    assert.equal(data.abort, true);
+});
