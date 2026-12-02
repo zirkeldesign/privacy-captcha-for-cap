@@ -23,7 +23,7 @@ function runTimers() {
 //
 // `solves` lists what each successive Cap solve answers with: a token, or
 // null for a rejection. Once the list is used up, solves return 'shared-token'.
-function fixture(solves = []) {
+function fixture(solves = [], { jQuery = true } = {}) {
     const handlers = {};
     const outcomes = [...solves];
     timers = [];
@@ -78,6 +78,8 @@ function fixture(solves = []) {
     const window = {
         addEventListener: (name, handler) => { handlers[name] = handler; },
         CAP_CAPTCHA_PROGRAMMATIC: { apiEndpoint: 'https://example.test/', tokenField: 'cap-token', errorMessage: ERROR_MESSAGE },
+        // Gravity Forms announces a rendered form with a jQuery event on the document.
+        ...(jQuery ? { jQuery: () => ({ on: (name, handler) => { handlers[name] = handler; } }) } : {}),
         Cap: class {
             solve() {
                 const token = outcomes.length ? outcomes.shift() : 'shared-token';
@@ -302,7 +304,7 @@ test('a form whose markup was replaced after it left gets a new token for the em
 
     context.handlers.submit(submitOf(context.plain));
     await settle();
-    // Gravity Forms posting into its iframe: the answer brings a new, empty field.
+    // A form posting into an iframe: the answer brings a new, empty field.
     context.plain.field.value = '';
     context.handlers.submit(submitOf(context.plain));
     await settle();
@@ -323,4 +325,83 @@ test('a solver that answers with the spent token again counts as failed', async 
 
     assert.deepEqual(context.plain.sent, ['first-token']);
     assert.equal(context.plain.message.hidden, false);
+});
+
+// Gravity Forms sends with form.submit(): the script hears no submit event,
+// only the render of the form that comes back.
+test('a Gravity Forms form sent without a submit event gets a new token when it is rendered again', async () => {
+    const context = fixture(['first-token', 'second-token', 'third-token']);
+    await settle();
+    assert.equal(context.plain.field.value, 'first-token');
+
+    for (const next of ['second-token', 'third-token']) {
+        context.plain.field.value = '';
+        context.handlers.gform_post_render();
+        await settle();
+
+        assert.equal(context.plain.field.value, next);
+    }
+    assert.equal(context.plain.submissions, 0);
+});
+
+test('the render of a Gravity Forms form whose field holds a token solves nothing', async () => {
+    const context = fixture(['first-token', 'second-token']);
+    await settle();
+
+    context.handlers.gform_post_render();
+    await settle();
+
+    assert.equal(context.plain.field.value, 'first-token');
+});
+
+test('a Gravity Forms form rendered while the token is being solved gets that token', async () => {
+    const context = fixture(['first-token', 'second-token']);
+
+    context.handlers.gform_post_render();
+    await settle();
+
+    assert.equal(context.plain.field.value, 'first-token');
+});
+
+test('a Gravity Forms form rendered again after a failed solve solves again', async () => {
+    const context = fixture([null, 'second-token']);
+    await settle();
+    assert.equal(context.plain.message.hidden, false);
+
+    context.handlers.gform_post_render();
+    await settle();
+
+    assert.equal(context.plain.field.value, 'second-token');
+    assert.equal(context.plain.message.hidden, true);
+});
+
+test('a token Gravity Forms may have sent is not accepted from the solver a second time', async () => {
+    const context = fixture(['first-token', 'first-token']);
+    await settle();
+
+    context.plain.field.value = '';
+    context.handlers.gform_post_render();
+    await settle();
+
+    assert.equal(context.plain.field.value, '');
+    assert.equal(context.plain.message.hidden, false);
+});
+
+test('a page without jQuery loads the script and solves as before', async () => {
+    const context = fixture(['first-token'], { jQuery: false });
+    await settle();
+
+    assert.equal(context.plain.field.value, 'first-token');
+    assert.equal(context.handlers.gform_post_render, undefined);
+});
+
+test('a second form on the page gets a new token once Gravity Forms has accepted the first', async () => {
+    const context = fixture(['first-token', 'second-token']);
+    await settle();
+
+    // The first form went out with the shared token and was answered with its confirmation.
+    context.handlers.gform_confirmation_loaded();
+    await settle();
+
+    assert.equal(context.plain.field.value, 'second-token');
 });

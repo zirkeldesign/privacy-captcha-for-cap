@@ -13,7 +13,9 @@
  * A Cap token is single-use. Once a submit event carried it out with a form,
  * the token counts as spent, so a form that stays on the page (Contact Form 7,
  * a Gravity Forms AJAX form) sends a new one with its next attempt. A form a
- * script sends without a submit event never passes here.
+ * script sends without a submit event never passes the listener; Gravity
+ * Forms does that, so its forms get their next token when they are rendered
+ * again.
  *
  * Reads its config from `window.CAP_CAPTCHA_PROGRAMMATIC`. Depends on the
  * widget script exposing `window.Cap` (the cap-widget package does so).
@@ -114,6 +116,29 @@
         }
 
         solve();
+
+        // Gravity Forms sends a form with form.submit(), which fires no submit
+        // event. Whether the token on hand went out with a form is not known
+        // here, so it counts as spent and the next one is solved.
+        function renew() {
+            // A solve in flight fills the fields when it answers.
+            if (attempt && !attempt.token) return;
+            if (attempt) spent = attempt.token;
+            attempt = null;
+            solve();
+        }
+
+        if (typeof window.jQuery === 'function') {
+            // An AJAX answer puts a new, empty field on the page.
+            window.jQuery(document).on('gform_post_render', function () {
+                if (ownedFields().some(function (field) { return !field.value; })) renew();
+            });
+            // A form that was accepted took the token with it; a second form
+            // on the page still holds that token.
+            window.jQuery(document).on('gform_confirmation_loaded', function () {
+                if (ownedFields().length) renew();
+            });
+        }
 
         // A page that comes back from the back/forward cache is on the page
         // again, with the spent token still in its fields.
