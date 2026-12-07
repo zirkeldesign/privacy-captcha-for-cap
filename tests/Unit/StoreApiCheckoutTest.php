@@ -98,13 +98,14 @@ function capIssuePass(WooCommerce $woo, string $token = 'tok'): string
     return 'no answer';
 }
 
-function capStoreApiWoo(bool $checkout = true, bool $failOpen = false): WooCommerce
+function capStoreApiWoo(bool $checkout = true, bool $failOpen = false, string $mode = 'inline'): WooCommerce
 {
     update_option(Settings::OPTION_KEY, [
         'endpoint_base' => 'https://cap.example.com/',
         'site_key' => 'sitekey',
         'secret_key' => 'secret',
         'fail_open' => $failOpen,
+        'display_mode' => $mode,
         'integrations' => ['woocommerce' => true, 'woocommerce_checkout' => $checkout],
     ]);
     $settings = new Settings;
@@ -281,6 +282,14 @@ it('puts the inline widget above the Checkout block\'s button', function (): voi
     expect($html)->toContain('<cap-widget id="cap-captcha-checkout-block"')
         ->and($html)->toEndWith('<div data-block-name="woocommerce/checkout-actions-block"></div>');
 });
+
+it('shows no widget in the Checkout block and solves in the background', function (string $mode): void {
+    $GLOBALS['__cap_inline_scripts'] = [];
+    $block = '<div data-block-name="woocommerce/checkout-actions-block"></div>';
+
+    expect(capStoreApiWoo(mode: $mode)->renderBlockWidget($block))->toBe($block)
+        ->and($GLOBALS['__cap_inline_scripts']['cap-captcha-checkout-block'] ?? '')->toContain('"widgetId":""');
+})->with(['floating', 'programmatic']);
 
 it('leaves the Checkout block alone while checkout protection is off', function (): void {
     expect(capStoreApiWoo(checkout: false)->renderBlockWidget('<div></div>'))->toBe('<div></div>');
