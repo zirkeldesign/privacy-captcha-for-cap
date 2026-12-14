@@ -4,7 +4,7 @@ Tags: captcha, spam, proof-of-work, comments, woocommerce
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 8.3
-Stable tag: 1.10.0
+Stable tag: 1.10.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -144,6 +144,9 @@ Please open an issue on [GitHub](https://github.com/zirkeldesign/privacy-captcha
 4. Each form you can protect has its own switch. Integrations for plugins that are not active are shown but cannot be switched on.
 
 == Changelog ==
+
+= 1.10.1 =
+* Security: on a Gravity Forms form protected by the plugin, one solved CAPTCHA could be used for more than one entry when the same submission was sent several times at once. A CAPTCHA still had to be solved. Sites that do not protect a Gravity Forms form were not affected. Found in a review of 1.10.0.
 
 = 1.10.0 =
 * Added: protection for WPForms. Protect every WPForms form, or choose per form in the form builder under Settings → Spam Protection and Security. Off until you switch it on. Thanks to @D3strukt0r.
