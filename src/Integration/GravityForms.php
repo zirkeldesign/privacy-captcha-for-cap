@@ -62,6 +62,7 @@ final class GravityForms implements Integration
         add_filter('gform_validation', [$this->validator, 'validate'], 10, 2);
         add_filter('rest_request_before_callbacks', [$this->validator, 'noteRestRoute'], 10, 3);
         add_filter('gform_entry_post_save', [$this, 'annotateFailOpen'], 10, 2);
+        add_action('gform_post_process', [$this->validator, 'returnUnspent'], 10, 0);
 
         add_action('gform_enqueue_scripts', [$this, 'enqueueWidget'], 10, 2);
         add_action('wp_head', [$this->enqueuer, 'printGlobals'], 1);
@@ -91,6 +92,7 @@ final class GravityForms implements Integration
         // The entry exists, so this submission is done with its cross-page
         // verification record — one solve, one entry.
         VerifiedState::forget((int) ($form['id'] ?? 0));
+        $this->validator?->entrySaved((int) ($form['id'] ?? 0));
 
         if ($this->validator === null || ! $this->validator->wasLastFailOpen() || empty($entry['id'])) {
             return $entry;

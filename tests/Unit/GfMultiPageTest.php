@@ -91,17 +91,78 @@ it('carries the fail-open verdict forward so the entry stays flagged', function 
 });
 
 it('survives a failed final submit and is consumed only when the entry is saved', function (): void {
-    $validator = capSolveOnPageOne();
+    capSolveOnPageOne();
     capGfPaging(3, 0);
 
     // The visitor fixes some other field and resubmits — the single-use token
     // is long gone, so this must keep working.
-    expect($validator->validate(capForm(capCaptchaField(4, 1)))['is_valid'])->toBeTrue();
-    expect($validator->validate(capForm(capCaptchaField(4, 1)))['is_valid'])->toBeTrue();
+    $failed = new Validator(new TokenVerifier(capFakeSettings()));
+    expect($failed->validate(capForm(capCaptchaField(4, 1)))['is_valid'])->toBeTrue();
+    $failed->returnUnspent();
 
-    VerifiedState::forget(1);
+    $saved = new Validator(new TokenVerifier(capFakeSettings()));
+    expect($saved->validate(capForm(capCaptchaField(4, 1)))['is_valid'])->toBeTrue();
+    $saved->entrySaved(1);
+    $saved->returnUnspent();
 
-    expect($validator->validate(capForm(capCaptchaField(4, 1)))['is_valid'])->toBeFalse();
+    $replay = new Validator(new TokenVerifier(capFakeSettings()));
+    expect($replay->validate(capForm(capCaptchaField(4, 1)))['is_valid'])->toBeFalse();
+});
+
+it('lets only one of several final submits sent at once use an earlier proof', function (): void {
+    capSolveOnPageOne();
+    capGfPaging(3, 0);
+
+    // Two requests with the same unique id, the second validated before the
+    // first has saved its entry: each request has its own validator.
+    $first = new Validator(new TokenVerifier(capFakeSettings()));
+    $second = new Validator(new TokenVerifier(capFakeSettings()));
+
+    expect($first->validate(capForm(capCaptchaField(4, 1)))['is_valid'])->toBeTrue();
+    expect($second->validate(capForm(capCaptchaField(4, 1)))['is_valid'])->toBeFalse();
+});
+
+it('does not let a final submit share its token with a tokenless one sent at once', function (): void {
+    $_POST['gform_unique_id'] = 'abc123';
+    $_POST['cap-token'] = 'good-token';
+    $GLOBALS['__cap_remote_response'] = ['body' => '{"success":true}'];
+    capGfPaging(1, 0);
+
+    $withToken = new Validator(new TokenVerifier(capFakeSettings()));
+    expect($withToken->validate(capForm(capCaptchaField(2, 1)))['is_valid'])->toBeTrue();
+
+    unset($_POST['cap-token']);
+    $withoutToken = new Validator(new TokenVerifier(capFakeSettings()));
+    expect($withoutToken->validate(capForm(capCaptchaField(2, 1)))['is_valid'])->toBeFalse();
+});
+
+it('keeps a token verified on a final submit that saved no entry', function (): void {
+    $_POST['gform_unique_id'] = 'abc123';
+    $_POST['cap-token'] = 'good-token';
+    $GLOBALS['__cap_remote_response'] = ['body' => '{"success":true}'];
+    capGfPaging(1, 0);
+
+    $failed = new Validator(new TokenVerifier(capFakeSettings()));
+    $failed->validate(capForm(capCaptchaField(2, 1)));
+    $failed->returnUnspent();
+
+    unset($_POST['cap-token']);
+    cap_reset_remote_stub();
+    $corrected = new Validator(new TokenVerifier(capFakeSettings()));
+    expect($corrected->validate(capForm(capCaptchaField(2, 1)))['is_valid'])->toBeTrue();
+});
+
+it('keeps an earlier proof for pages that come before the final submit', function (): void {
+    capSolveOnPageOne();
+
+    // Back to page 1 and on again without a token: nothing is spent yet.
+    capGfPaging(1, 2);
+    $again = new Validator(new TokenVerifier(capFakeSettings()));
+    expect($again->validate(capForm(capCaptchaField(4, 1)))['is_valid'])->toBeTrue();
+
+    capGfPaging(3, 0);
+    $final = new Validator(new TokenVerifier(capFakeSettings()));
+    expect($final->validate(capForm(capCaptchaField(4, 1)))['is_valid'])->toBeTrue();
 });
 
 it('does not demand a token when navigating backwards', function (): void {

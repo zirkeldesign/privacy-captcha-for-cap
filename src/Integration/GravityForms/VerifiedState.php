@@ -13,9 +13,10 @@ namespace ZirkelDesign\CapCaptcha\Integration\GravityForms;
  * across every page of one submission, which gives us a key to hang the
  * verdict on for the rest of that submission.
  *
- * The record is consumed when the entry is saved, so one solve buys exactly one
- * entry — a resubmit after some other field failed validation still works,
- * while replaying a captured unique id cannot mint extra entries.
+ * The final submit takes the record out before the entry is saved and puts it
+ * back only when no entry was saved, so one solve buys exactly one entry, also
+ * when the same unique id is sent many times at once, while a resubmit after
+ * some other field failed validation still works.
  */
 final class VerifiedState
 {
@@ -50,6 +51,26 @@ final class VerifiedState
         $stored = get_transient($key);
 
         if (! is_array($stored) || ! array_key_exists('fail_open', $stored)) {
+            return null;
+        }
+
+        return (bool) $stored['fail_open'];
+    }
+
+    /**
+     * Take the record for this submission, so that of several requests sent at
+     * once only one holds it: the one whose delete removed it.
+     */
+    public static function redeem(int $formId): ?bool
+    {
+        $key = self::key($formId);
+        if ($key === '') {
+            return null;
+        }
+
+        $stored = get_transient($key);
+
+        if (! is_array($stored) || ! array_key_exists('fail_open', $stored) || ! delete_transient($key)) {
             return null;
         }
 

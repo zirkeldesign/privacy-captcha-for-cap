@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use ZirkelDesign\CapCaptcha\Integration\GravityForms\VerifiedState;
+
 /*
  * The regression suite for the bug reported in the field: a Gravity Form with
  * a preview step could be submitted without solving the CAPTCHA.
@@ -93,6 +95,34 @@ it('carries a CAPTCHA solved on page one through to the final submit', function 
 
     expect($result['is_valid'])->toBeTrue();
     expect($result['entry'])->not->toBeNull();
+});
+
+it('keeps the verification through a refused final submit and spends it on the saved entry', function (): void {
+    $form = capPreviewForm('first');
+    $this->formId = (int) $form['id'];
+
+    capFakeCapServer('verified');
+    capSubmitPage($this->formId, source: 1, target: 2, extra: ['cap-token' => 'solved-on-page-one']);
+    capProcess($this->formId);
+
+    // Another validator refuses the final submit after ours has passed it.
+    $refuse = static fn (array $result): array => ['is_valid' => false] + $result;
+    add_filter("gform_validation_{$this->formId}", $refuse);
+    capSubmitPage($this->formId, source: 2, target: 0);
+    expect(capProcess($this->formId)['entry'])->toBeNull();
+    remove_filter("gform_validation_{$this->formId}", $refuse);
+
+    // Taken out for that submit and put back once it ended without an entry.
+    expect(VerifiedState::recall($this->formId))->not->toBeNull();
+
+    capSubmitPage($this->formId, source: 2, target: 0);
+    expect(capProcess($this->formId)['entry'])->not->toBeNull();
+
+    capSubmitPage($this->formId, source: 2, target: 0);
+    $replay = capProcess($this->formId);
+
+    expect($replay['is_valid'])->toBeFalse();
+    expect($replay['entry'])->toBeNull();
 });
 
 it('does not let a different submission reuse that verification', function (): void {

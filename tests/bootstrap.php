@@ -348,9 +348,11 @@ if (! function_exists('get_transient')) {
 if (! function_exists('delete_transient')) {
     function delete_transient(string $key): bool
     {
+        // Like core: false when there was nothing to delete.
+        $existed = array_key_exists($key, $GLOBALS['__cap_transients'] ?? []);
         unset($GLOBALS['__cap_transients'][$key]);
 
-        return true;
+        return $existed;
     }
 }
 

@@ -14,6 +14,14 @@ final class Validator
 
     private bool $restSubmission = false;
 
+    /**
+     * The proof the final submit in this request holds, taken out of
+     * VerifiedState until the request ends: form id and fail-open verdict.
+     *
+     * @var array{0: int, 1: bool}|null
+     */
+    private ?array $held = null;
+
     public function __construct(private readonly TokenVerifier $verifier) {}
 
     /**
@@ -98,7 +106,7 @@ final class Validator
         $token = is_string($raw) ? trim($raw) : '';
 
         if ($token === '') {
-            return $this->validateWithoutToken($result, $field, $formId);
+            return $this->validateWithoutToken($result, $field, $formId, $isFinalSubmit);
         }
 
         if (! $this->verifier->verifyToken($token, 'gravity_forms')) {
@@ -110,9 +118,42 @@ final class Validator
         }
 
         $this->lastFailOpen = $this->verifier->wasLastFailOpen();
-        VerifiedState::remember($formId, $this->lastFailOpen);
+
+        // A page that leads on stores the proof for the pages after it. The
+        // final submit holds it and returns it only if no entry is saved.
+        if ($isFinalSubmit) {
+            $this->held = [$formId, $this->lastFailOpen];
+        } else {
+            VerifiedState::remember($formId, $this->lastFailOpen);
+        }
 
         return $result;
+    }
+
+    /**
+     * Hooked on gform_entry_post_save: the held proof bought this entry.
+     */
+    public function entrySaved(int $formId): void
+    {
+        if ($this->held !== null && $this->held[0] === $formId) {
+            $this->held = null;
+        }
+    }
+
+    /**
+     * Hooked on gform_post_process, which runs after every submission that
+     * ends without a redirect: a proof held by a submit that saved no entry
+     * goes back for the corrected one.
+     */
+    public function returnUnspent(): void
+    {
+        if ($this->held === null) {
+            return;
+        }
+
+        [$formId, $failOpen] = $this->held;
+        $this->held = null;
+        VerifiedState::remember($formId, $failOpen);
     }
 
     /**
@@ -122,9 +163,18 @@ final class Validator
      * @param  array{is_valid: bool, form: array<string, mixed>, failed_validation_page?: int}  $result
      * @return array{is_valid: bool, form: array<string, mixed>, failed_validation_page?: int}
      */
-    private function validateWithoutToken(array $result, object $field, int $formId): array
+    private function validateWithoutToken(array $result, object $field, int $formId, bool $isFinalSubmit): array
     {
-        $carried = VerifiedState::recall($formId);
+        $carried = match (true) {
+            $this->held !== null && $this->held[0] === $formId => $this->held[1],
+            // Taken, not read: of final submits sent at once only one gets it.
+            $isFinalSubmit => VerifiedState::redeem($formId),
+            default => VerifiedState::recall($formId),
+        };
+
+        if ($isFinalSubmit && $carried !== null) {
+            $this->held = [$formId, $carried];
+        }
 
         if ($carried !== null) {
             // Restore the earlier page's fail-open verdict so annotateFailOpen()

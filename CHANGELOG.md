@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Security
+
+- Gravity Forms: one solved CAPTCHA could be redeemed for several entries by sending the final submit of the same submission (same `gform_unique_id`) several times at once, because the proof carried between pages was read and only deleted once an entry was saved. The final submit now takes the proof out atomically (`VerifiedState::redeem()`, only the request whose delete removed it holds it) and puts it back on `gform_post_process` when no entry was saved, so a resubmit after a field error still needs no new solve. A token verified on the final submit is held the same way instead of being stored for the length of the request. Pages before the final submit still read the proof without taking it.
+
 ### Fixed
 
 - The deploy to WordPress.org no longer depends on every package source of the CI runner. The deploy action installs Subversion with a plain `apt-get`, which fails when a single preconfigured source is unavailable; the IBAN plugin lost the first attempt of two releases to that. `bin/install-svn.sh` installs it beforehand, tolerates a failing source and retries.
