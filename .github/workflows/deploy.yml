@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # No composer install: the plugin has no runtime dependencies and ships
       # its own PSR-4 autoloader (autoload.php), so vendor/ is dev-only and
@@ -27,7 +27,7 @@ jobs:
 
       - name: WordPress Plugin Deploy
         id: deploy
-        uses: 10up/action-wordpress-plugin-deploy@stable
+        uses: 10up/action-wordpress-plugin-deploy@54bd289b8525fd23a5c365ec369185f2966529c2 # 2.3.0
         # generate-zip is a composite action *input*, so it has to go in `with:`.
         # As an env var (which is how the old Docker-based action took it) it is
         # silently ignored, no zip is built, and zip-path comes back empty.
