@@ -19,6 +19,12 @@ jobs:
       # its own PSR-4 autoloader (autoload.php), so vendor/ is dev-only and
       # excluded from the package via .distignore.
 
+      # The deploy action installs svn itself when it is missing, with a
+      # plain apt-get that a single flaky package source breaks. Installing it
+      # here first makes the action skip that.
+      - name: Install Subversion
+        run: bin/install-svn.sh
+
       - name: WordPress Plugin Deploy
         id: deploy
         uses: 10up/action-wordpress-plugin-deploy@stable

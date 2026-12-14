@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install Subversion
-        run: sudo apt-get update && sudo apt-get install -y subversion
+        run: bin/install-svn.sh
 
       - name: Sync assets to WordPress.org SVN
         env:
