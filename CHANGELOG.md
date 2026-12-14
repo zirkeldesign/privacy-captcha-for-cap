@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- The deploy to WordPress.org no longer depends on every package source of the CI runner. The deploy action installs Subversion with a plain `apt-get`, which fails when a single preconfigured source is unavailable; the IBAN plugin lost the first attempt of two releases to that. `bin/install-svn.sh` installs it beforehand, tolerates a failing source and retries.
+
 ## [1.10.0] - 2026-12-08
 
 ### Added
