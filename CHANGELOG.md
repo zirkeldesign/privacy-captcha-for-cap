@@ -7,6 +7,8 @@ All notable changes to this project will be documented in this file.
 ### Security
 
 - WPForms: the pass that lets the second request of a Stripe 3-D Secure payment through with an already spent token could be used by two requests sent at once. It is now only good for the request whose delete removed it.
+- Multisite: a site administrator could set the endpoint to any address, and the server requested it and reported the status and error of the answer in "Test connection", the dashboard widget and the status panel. On a network only a user with `manage_network_options` can change the endpoint now; for everyone else the field is read-only and a typed value is ignored, also in "Test connection". WP-CLI, which runs without a user, and single sites are unchanged.
+
 
 ## [1.10.1] - 2026-12-14
 

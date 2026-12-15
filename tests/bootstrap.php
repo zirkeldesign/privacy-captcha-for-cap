@@ -199,6 +199,13 @@ if (! function_exists('is_user_logged_in')) {
     }
 }
 
+if (! function_exists('is_multisite')) {
+    function is_multisite(): bool
+    {
+        return (bool) ($GLOBALS['__cap_multisite'] ?? false);
+    }
+}
+
 if (! function_exists('get_query_var')) {
     function get_query_var(string $name, mixed $default = ''): mixed
     {

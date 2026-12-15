@@ -244,7 +244,7 @@ class Settings
         // Disabled inputs aren't submitted; keep the existing stored values so
         // toggling the wp-config constant on/off doesn't wipe whatever was saved
         // before. We don't trust the placeholder bullets that might leak through.
-        $endpoint = $this->isEndpointConstantSet()
+        $endpoint = $this->isEndpointLocked()
             ? (string) ($stored['endpoint_base'] ?? '')
             : esc_url_raw((string) ($input['endpoint_base'] ?? ''));
         $siteKey = $this->isSiteKeyConstantSet()
@@ -320,7 +320,7 @@ class Settings
 
                 <h2><?php echo esc_html__('Cap server', 'privacy-captcha-for-cap'); ?></h2>
                 <table class="form-table" role="presentation">
-                    <?php $endpointLocked = $this->isEndpointConstantSet(); ?>
+                    <?php $endpointLocked = $this->isEndpointLocked(); ?>
                     <tr>
                         <th scope="row"><label for="cap_endpoint_base"><?php echo esc_html__('Endpoint base URL', 'privacy-captcha-for-cap'); ?></label></th>
                         <td>
@@ -328,14 +328,16 @@ class Settings
                                 type="url"
                                 id="cap_endpoint_base"
                                 name="<?php echo esc_attr(self::OPTION_KEY); ?>[endpoint_base]"
-                                value="<?php echo esc_attr($endpointLocked ? (string) \CAP_CAPTCHA_ENDPOINT : $v['endpoint_base']); ?>"
+                                value="<?php echo esc_attr($this->isEndpointConstantSet() ? (string) \CAP_CAPTCHA_ENDPOINT : $v['endpoint_base']); ?>"
                                 class="regular-text"
                                 placeholder="https://cap.example.com/"
                                 <?php echo $endpointLocked ? 'disabled' : ''; ?>
                             >
                             <p class="description">
-                                <?php if ($endpointLocked) { ?>
+                                <?php if ($this->isEndpointConstantSet()) { ?>
                                     <?php echo esc_html__('Defined via CAP_CAPTCHA_ENDPOINT in wp-config.php — value here is read-only.', 'privacy-captcha-for-cap'); ?>
+                                <?php } elseif ($endpointLocked) { ?>
+                                    <?php echo esc_html__('On a multisite network only a network administrator can change the endpoint.', 'privacy-captcha-for-cap'); ?>
                                 <?php } else { ?>
                                     <?php echo esc_html__('Public URL of your Cap server, e.g. https://cap.example.com/', 'privacy-captcha-for-cap'); ?>
                                 <?php } ?>
@@ -908,6 +910,20 @@ class Settings
     public function isEndpointConstantSet(): bool
     {
         return defined('CAP_CAPTCHA_ENDPOINT') && is_string(\CAP_CAPTCHA_ENDPOINT) && \CAP_CAPTCHA_ENDPOINT !== '';
+    }
+
+    /**
+     * The server requests the endpoint and reports what came back, so on a
+     * network a site administrator could aim it at internal addresses. Only a
+     * network administrator may change it there; WP-CLI runs without a user.
+     */
+    public function isEndpointLocked(): bool
+    {
+        if ($this->isEndpointConstantSet()) {
+            return true;
+        }
+
+        return is_multisite() && is_user_logged_in() && ! current_user_can('manage_network_options');
     }
 
     public function isSiteKeyConstantSet(): bool

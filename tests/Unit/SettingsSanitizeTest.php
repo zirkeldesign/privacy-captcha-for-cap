@@ -8,6 +8,11 @@ beforeEach(function (): void {
     cap_reset_options();
     cap_reset_filters();
     capResetSettingsSingleton();
+    unset($GLOBALS['__cap_multisite'], $GLOBALS['__cap_logged_in'], $GLOBALS['__cap_caps']);
+});
+
+afterEach(function (): void {
+    unset($GLOBALS['__cap_multisite'], $GLOBALS['__cap_logged_in'], $GLOBALS['__cap_caps']);
 });
 
 it('defaults every integration to off', function (): void {
@@ -130,3 +135,31 @@ it('previews a typed endpoint when no secret is a wp-config constant', function 
     expect($preview->getEndpointBase())->toBe('https://elsewhere.example.test/')
         ->and($preview->typedEndpointSkipped)->toBeFalse();
 });
+
+it('keeps the saved endpoint when a site administrator of a network types another one', function (): void {
+    // The server requests the endpoint and reports the answer: a site admin could aim it at internal addresses.
+    $GLOBALS['__cap_multisite'] = true;
+    $GLOBALS['__cap_logged_in'] = true;
+    $GLOBALS['__cap_caps'] = ['manage_options'];
+    update_option(Settings::OPTION_KEY, ['endpoint_base' => 'https://cap.example.test/']);
+    capResetSettingsSingleton();
+
+    $settings = Settings::get_instance();
+
+    expect($settings->sanitize(['endpoint_base' => 'http://169.254.169.254/'])['endpoint_base'])->toBe('https://cap.example.test/')
+        ->and($settings->withSubmitted(['endpoint_base' => 'http://169.254.169.254/'])->getEndpointBase())->toStartWith('https://cap.example.test');
+});
+
+it('lets a network administrator, WP-CLI and a single site change the endpoint', function (bool $multisite, bool $loggedIn, array $caps): void {
+    $GLOBALS['__cap_multisite'] = $multisite;
+    $GLOBALS['__cap_logged_in'] = $loggedIn;
+    $GLOBALS['__cap_caps'] = $caps;
+    update_option(Settings::OPTION_KEY, ['endpoint_base' => 'https://cap.example.test/']);
+    capResetSettingsSingleton();
+
+    expect(Settings::get_instance()->sanitize(['endpoint_base' => 'https://new.example.test/'])['endpoint_base'])->toBe('https://new.example.test/');
+})->with([
+    'network admin' => [true, true, ['manage_options', 'manage_network_options']],
+    'WP-CLI on a network' => [true, false, []],
+    'single site admin' => [false, true, ['manage_options']],
+]);
