@@ -4,7 +4,7 @@ Tags: captcha, spam, proof-of-work, comments, woocommerce
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 8.3
-Stable tag: 1.10.1
+Stable tag: 1.10.2
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -144,6 +144,12 @@ Please open an issue on [GitHub](https://github.com/zirkeldesign/privacy-captcha
 4. Each form you can protect has its own switch. Integrations for plugins that are not active are shown but cannot be switched on.
 
 == Changelog ==
+
+= 1.10.2 =
+* Security: on a WPForms form with Stripe payments, one solved CAPTCHA could be used for a second submission when two were sent at the same moment. A CAPTCHA still had to be solved. Sites without such a form were not affected.
+* Security: on a multisite network, only a network administrator can change the Cap server address now. Before, a site administrator could make the server send requests to any address. Single sites were not affected.
+* Security: the settings page no longer shows the saved secret key and API key in its page source. A saved key appears as dots; leave them to keep the key. All three were found in a review of 1.10.0.
+* Changed: the readme now says that Gravity Forms' "Save and Continue" is not protected by the CAPTCHA.
 
 = 1.10.1 =
 * Security: on a Gravity Forms form protected by the plugin, one solved CAPTCHA could be used for more than one entry when the same submission was sent several times at once. A CAPTCHA still had to be solved. Sites that do not protect a Gravity Forms form were not affected. Found in a review of 1.10.0.
