@@ -20,7 +20,7 @@ Unlike third-party CAPTCHAs (reCAPTCHA, hCaptcha, Turnstile), Cap runs the proof
 
 = Features =
 
-* **First-class Gravity Forms field** — drag a "Privacy CAPTCHA for Cap" into any form from the Advanced Fields group. Per-field display-mode override. Entries sent to a protected form through the Gravity Forms REST API or Web API without signing in need a token too, as the input value `cap-token`.
+* **First-class Gravity Forms field** — drag a "Privacy CAPTCHA for Cap" into any form from the Advanced Fields group. Per-field display-mode override. Entries sent to a protected form through the Gravity Forms REST API or Web API without signing in need a token too, as the input value `cap-token`. Save and Continue is not covered: a draft is saved, and the resume link is mailed to any address, without a CAPTCHA, so keep it off on forms that need the protection.
 * **Contact Form 7** integration — protects every CF7 form automatically.
 * **Fluent Forms** integration — add a "Privacy CAPTCHA for Cap" field to each regular form you want to protect.
 * **wpDiscuz** integration: protects the wpDiscuz comment form and every reply form. Comments sent through wpDiscuz's inline feedback forms (the feedback shortcode) are not checked.
