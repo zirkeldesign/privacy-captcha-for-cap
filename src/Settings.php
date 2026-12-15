@@ -19,6 +19,9 @@ class Settings
 
     public const CAPABILITY = 'manage_options';
 
+    /** Stands in for a saved key in the form, so the key itself never reaches the page. */
+    public const KEY_PLACEHOLDER = '••••••••••••';
+
     public const MODE_INLINE = 'inline';
 
     public const MODE_FLOATING = 'floating';
@@ -252,10 +255,10 @@ class Settings
             : $this->sanitizeKey($input['site_key'] ?? '');
         $secretKey = $this->isSecretKeyConstantSet()
             ? (string) ($stored['secret_key'] ?? '')
-            : $this->sanitizeKey($input['secret_key'] ?? '');
+            : $this->submittedKey($input['secret_key'] ?? '', $stored['secret_key'] ?? '');
         $adminApiKey = $this->isAdminApiKeyConstantSet()
             ? (string) ($stored['admin_api_key'] ?? '')
-            : $this->sanitizeKey($input['admin_api_key'] ?? '');
+            : $this->submittedKey($input['admin_api_key'] ?? '', $stored['admin_api_key'] ?? '');
 
         return [
             'endpoint_base' => $endpoint,
@@ -279,10 +282,20 @@ class Settings
     }
 
     /**
+     * The placeholder comes back unchanged when the key was not touched.
+     *
+     * @param  mixed  $value
+     * @param  mixed  $stored
+     */
+    private function submittedKey($value, $stored): string
+    {
+        return $value === self::KEY_PLACEHOLDER ? (string) $stored : $this->sanitizeKey($value);
+    }
+
+    /**
      * Minimal sanitizer for opaque API keys/secrets. sanitize_text_field()
      * would strip characters that may be valid in a token, so we only unslash
-     * and trim surrounding whitespace plus any line breaks. Every read of these
-     * values is escaped via esc_attr() before output.
+     * and trim surrounding whitespace plus any line breaks.
      *
      * @param  mixed  $value
      */
@@ -374,7 +387,7 @@ class Settings
                                 type="password"
                                 id="cap_secret_key"
                                 name="<?php echo esc_attr(self::OPTION_KEY); ?>[secret_key]"
-                                value="<?php echo esc_attr($secretLocked ? '••••••••••••' : $v['secret_key']); ?>"
+                                value="<?php echo esc_attr($secretLocked || $v['secret_key'] !== '' ? self::KEY_PLACEHOLDER : ''); ?>"
                                 class="regular-text"
                                 autocomplete="off"
                                 <?php echo $secretLocked ? 'disabled' : ''; ?>
@@ -396,7 +409,7 @@ class Settings
                                 type="password"
                                 id="cap_admin_api_key"
                                 name="<?php echo esc_attr(self::OPTION_KEY); ?>[admin_api_key]"
-                                value="<?php echo esc_attr($apiLocked ? '••••••••••••' : $v['admin_api_key']); ?>"
+                                value="<?php echo esc_attr($apiLocked || $v['admin_api_key'] !== '' ? self::KEY_PLACEHOLDER : ''); ?>"
                                 class="regular-text"
                                 autocomplete="off"
                                 <?php echo $apiLocked ? 'disabled' : ''; ?>

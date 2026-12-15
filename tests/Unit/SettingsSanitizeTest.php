@@ -163,3 +163,17 @@ it('lets a network administrator, WP-CLI and a single site change the endpoint',
     'WP-CLI on a network' => [true, false, []],
     'single site admin' => [false, true, ['manage_options']],
 ]);
+
+it('keeps a saved key when its placeholder comes back, replaces it when typed over and clears it when emptied', function (string $field, Closure $getter): void {
+    update_option(Settings::OPTION_KEY, [$field => 'saved-key']);
+    capResetSettingsSingleton();
+    $settings = Settings::get_instance();
+
+    expect($settings->sanitize([$field => Settings::KEY_PLACEHOLDER])[$field])->toBe('saved-key')
+        ->and($settings->sanitize([$field => 'new-key'])[$field])->toBe('new-key')
+        ->and($settings->sanitize([$field => ''])[$field])->toBe('')
+        ->and($getter($settings->withSubmitted([$field => Settings::KEY_PLACEHOLDER])))->toBe('saved-key');
+})->with([
+    'secret key' => ['secret_key', fn (Settings $s): string => $s->getSecretKey()],
+    'API key' => ['admin_api_key', fn (Settings $s): string => $s->getAdminApiKey()],
+]);
