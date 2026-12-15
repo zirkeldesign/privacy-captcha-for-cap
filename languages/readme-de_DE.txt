@@ -28,7 +28,7 @@ Infrastruktur.
 * **Erstklassiges Gravity-Forms-Feld** – ziehe ein „Privacy CAPTCHA for Cap“
   aus der Gruppe „Erweiterte Felder“ in jedes Formular. Anzeigemodus pro Feld
   überschreibbar.
-  Einträge, die ohne Anmeldung über die REST-API oder die Web-API von Gravity Forms an ein geschütztes Formular gehen, brauchen ebenfalls ein Token, als Eingabewert `cap-token`.
+  Einträge, die ohne Anmeldung über die REST-API oder die Web-API von Gravity Forms an ein geschütztes Formular gehen, brauchen ebenfalls ein Token, als Eingabewert `cap-token`. „Speichern und später fortfahren“ ist nicht abgedeckt: Der Entwurf wird ohne CAPTCHA gespeichert, und der Link zum Fortsetzen geht ohne CAPTCHA an jede Adresse. Lass die Funktion auf Formularen aus, die den Schutz brauchen.
 * **Contact Form 7** – schützt automatisch jedes CF7-Formular.
 * **Fluent Forms** – füge jedem regulären Formular, das geschützt werden soll, ein „Privacy CAPTCHA for Cap“-Feld hinzu.
 * **wpDiscuz**: schützt das Kommentarformular von wpDiscuz und jedes Antwortformular. Kommentare über die Inline-Feedback-Formulare von wpDiscuz (Feedback-Shortcode) werden nicht geprüft.

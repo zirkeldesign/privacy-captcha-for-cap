@@ -19,6 +19,9 @@ class Settings
 
     public const CAPABILITY = 'manage_options';
 
+    /** Stands in for a saved key in the form, so the key itself never reaches the page. */
+    public const KEY_PLACEHOLDER = '••••••••••••';
+
     public const MODE_INLINE = 'inline';
 
     public const MODE_FLOATING = 'floating';
@@ -244,7 +247,7 @@ class Settings
         // Disabled inputs aren't submitted; keep the existing stored values so
         // toggling the wp-config constant on/off doesn't wipe whatever was saved
         // before. We don't trust the placeholder bullets that might leak through.
-        $endpoint = $this->isEndpointConstantSet()
+        $endpoint = $this->isEndpointLocked()
             ? (string) ($stored['endpoint_base'] ?? '')
             : esc_url_raw((string) ($input['endpoint_base'] ?? ''));
         $siteKey = $this->isSiteKeyConstantSet()
@@ -252,10 +255,10 @@ class Settings
             : $this->sanitizeKey($input['site_key'] ?? '');
         $secretKey = $this->isSecretKeyConstantSet()
             ? (string) ($stored['secret_key'] ?? '')
-            : $this->sanitizeKey($input['secret_key'] ?? '');
+            : $this->submittedKey($input['secret_key'] ?? '', $stored['secret_key'] ?? '');
         $adminApiKey = $this->isAdminApiKeyConstantSet()
             ? (string) ($stored['admin_api_key'] ?? '')
-            : $this->sanitizeKey($input['admin_api_key'] ?? '');
+            : $this->submittedKey($input['admin_api_key'] ?? '', $stored['admin_api_key'] ?? '');
 
         return [
             'endpoint_base' => $endpoint,
@@ -279,10 +282,20 @@ class Settings
     }
 
     /**
+     * The placeholder comes back unchanged when the key was not touched.
+     *
+     * @param  mixed  $value
+     * @param  mixed  $stored
+     */
+    private function submittedKey($value, $stored): string
+    {
+        return $value === self::KEY_PLACEHOLDER ? (string) $stored : $this->sanitizeKey($value);
+    }
+
+    /**
      * Minimal sanitizer for opaque API keys/secrets. sanitize_text_field()
      * would strip characters that may be valid in a token, so we only unslash
-     * and trim surrounding whitespace plus any line breaks. Every read of these
-     * values is escaped via esc_attr() before output.
+     * and trim surrounding whitespace plus any line breaks.
      *
      * @param  mixed  $value
      */
@@ -320,7 +333,7 @@ class Settings
 
                 <h2><?php echo esc_html__('Cap server', 'privacy-captcha-for-cap'); ?></h2>
                 <table class="form-table" role="presentation">
-                    <?php $endpointLocked = $this->isEndpointConstantSet(); ?>
+                    <?php $endpointLocked = $this->isEndpointLocked(); ?>
                     <tr>
                         <th scope="row"><label for="cap_endpoint_base"><?php echo esc_html__('Endpoint base URL', 'privacy-captcha-for-cap'); ?></label></th>
                         <td>
@@ -328,14 +341,16 @@ class Settings
                                 type="url"
                                 id="cap_endpoint_base"
                                 name="<?php echo esc_attr(self::OPTION_KEY); ?>[endpoint_base]"
-                                value="<?php echo esc_attr($endpointLocked ? (string) \CAP_CAPTCHA_ENDPOINT : $v['endpoint_base']); ?>"
+                                value="<?php echo esc_attr($this->isEndpointConstantSet() ? (string) \CAP_CAPTCHA_ENDPOINT : $v['endpoint_base']); ?>"
                                 class="regular-text"
                                 placeholder="https://cap.example.com/"
                                 <?php echo $endpointLocked ? 'disabled' : ''; ?>
                             >
                             <p class="description">
-                                <?php if ($endpointLocked) { ?>
+                                <?php if ($this->isEndpointConstantSet()) { ?>
                                     <?php echo esc_html__('Defined via CAP_CAPTCHA_ENDPOINT in wp-config.php — value here is read-only.', 'privacy-captcha-for-cap'); ?>
+                                <?php } elseif ($endpointLocked) { ?>
+                                    <?php echo esc_html__('On a multisite network only a network administrator can change the endpoint.', 'privacy-captcha-for-cap'); ?>
                                 <?php } else { ?>
                                     <?php echo esc_html__('Public URL of your Cap server, e.g. https://cap.example.com/', 'privacy-captcha-for-cap'); ?>
                                 <?php } ?>
@@ -372,7 +387,7 @@ class Settings
                                 type="password"
                                 id="cap_secret_key"
                                 name="<?php echo esc_attr(self::OPTION_KEY); ?>[secret_key]"
-                                value="<?php echo esc_attr($secretLocked ? '••••••••••••' : $v['secret_key']); ?>"
+                                value="<?php echo esc_attr($secretLocked || $v['secret_key'] !== '' ? self::KEY_PLACEHOLDER : ''); ?>"
                                 class="regular-text"
                                 autocomplete="off"
                                 <?php echo $secretLocked ? 'disabled' : ''; ?>
@@ -394,7 +409,7 @@ class Settings
                                 type="password"
                                 id="cap_admin_api_key"
                                 name="<?php echo esc_attr(self::OPTION_KEY); ?>[admin_api_key]"
-                                value="<?php echo esc_attr($apiLocked ? '••••••••••••' : $v['admin_api_key']); ?>"
+                                value="<?php echo esc_attr($apiLocked || $v['admin_api_key'] !== '' ? self::KEY_PLACEHOLDER : ''); ?>"
                                 class="regular-text"
                                 autocomplete="off"
                                 <?php echo $apiLocked ? 'disabled' : ''; ?>
@@ -908,6 +923,20 @@ class Settings
     public function isEndpointConstantSet(): bool
     {
         return defined('CAP_CAPTCHA_ENDPOINT') && is_string(\CAP_CAPTCHA_ENDPOINT) && \CAP_CAPTCHA_ENDPOINT !== '';
+    }
+
+    /**
+     * The server requests the endpoint and reports what came back, so on a
+     * network a site administrator could aim it at internal addresses. Only a
+     * network administrator may change it there; WP-CLI runs without a user.
+     */
+    public function isEndpointLocked(): bool
+    {
+        if ($this->isEndpointConstantSet()) {
+            return true;
+        }
+
+        return is_multisite() && is_user_logged_in() && ! current_user_can('manage_network_options');
     }
 
     public function isSiteKeyConstantSet(): bool
