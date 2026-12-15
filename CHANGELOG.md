@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.10.2] - 2026-12-15
+
 ### Security
 
 - WPForms: the pass that lets the second request of a Stripe 3-D Secure payment through with an already spent token could be used by two requests sent at once. It is now only good for the request whose delete removed it.
