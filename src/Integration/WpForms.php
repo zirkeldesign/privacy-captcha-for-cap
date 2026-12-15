@@ -280,9 +280,8 @@ final class WpForms implements Integration
             return false;
         }
 
-        delete_transient($key);
-
-        return true;
+        // Only the request whose delete removed the pass may use it: two sent at once both read it.
+        return delete_transient($key);
     }
 
     /** @param array<string, mixed> $formData */

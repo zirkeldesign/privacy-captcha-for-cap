@@ -341,7 +341,16 @@ if (! function_exists('set_transient')) {
 if (! function_exists('get_transient')) {
     function get_transient(string $key): mixed
     {
-        return $GLOBALS['__cap_transients'][$key] ?? false;
+        $value = $GLOBALS['__cap_transients'][$key] ?? false;
+
+        // Lets a test run a second request between this read and what follows it.
+        if (isset($GLOBALS['__cap_transient_after_get'])) {
+            $hook = $GLOBALS['__cap_transient_after_get'];
+            unset($GLOBALS['__cap_transient_after_get']);
+            $hook($key);
+        }
+
+        return $value;
     }
 }
 
@@ -362,6 +371,7 @@ if (! function_exists('delete_transient')) {
 function cap_reset_transients(): void
 {
     $GLOBALS['__cap_transients'] = [];
+    unset($GLOBALS['__cap_transient_after_get']);
 }
 
 if (! class_exists('GF_Field')) {

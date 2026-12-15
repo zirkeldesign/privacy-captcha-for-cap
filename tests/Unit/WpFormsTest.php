@@ -413,6 +413,21 @@ it('accepts the second request of a Stripe 3-D Secure payment with the token the
     expect(capWpFormsProcess()->errors)->toHaveKey(5);
 });
 
+it('lets only one of two requests sent at once use the pass', function (): void {
+    $_POST['cap-token'] = 'solved';
+    $GLOBALS['__cap_remote_response'] = ['body' => '{"success":true}'];
+    capWpForms()->verify([], ['id' => '5'], capWpStripeFormData());
+    $GLOBALS['__cap_remote_response'] = ['body' => '{"success":false}'];
+
+    // The second request reads the pass while the first is between its read and its delete.
+    $GLOBALS['__cap_transient_after_get'] = function (): void {
+        capWpForms()->verify([], ['id' => '5', 'payment_intent_id' => 'pi_123'], capWpStripeFormData());
+    };
+    capWpForms()->verify([], ['id' => '5', 'payment_intent_id' => 'pi_456'], capWpStripeFormData());
+
+    expect(capWpFormsProcess()->errors)->toHaveKey(5);
+});
+
 /*
  * Stripe checks no intent when the card field is optional or hidden. A pass
  * left behind by an ordinary submission made the same token good for a second
