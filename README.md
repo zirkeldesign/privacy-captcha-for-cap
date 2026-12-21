@@ -1,6 +1,12 @@
+![Privacy CAPTCHA for Cap](.wordpress-org/assets/banner-1544x500.png)
+
 # Privacy CAPTCHA for Cap
 
 WordPress plugin that integrates the self-hosted [Cap](https://trycap.dev/) proof-of-work CAPTCHA into WordPress comments, login, registration, WooCommerce, Gravity Forms, Contact Form 7, Fluent Forms, wpDiscuz, Ultimate Member, WPForms, and Elementor Pro (Form widget and atomic form) — with server-side verification.
+
+![The Cap widget on the WordPress login form](.wordpress-org/assets/screenshot-1.png)
+
+On WordPress.org: [wordpress.org/plugins/privacy-captcha-for-cap](https://wordpress.org/plugins/privacy-captcha-for-cap/), with all screenshots.
 
 ## Requirements
 
