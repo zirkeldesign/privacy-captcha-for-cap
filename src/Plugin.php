@@ -82,6 +82,33 @@ final class Plugin
     }
 
     /**
+     * Remove the settings (incl. the secret key), the stored key policy, the
+     * stats cache and the cron event, on every site of a network. The
+     * fail-open markers on comments, users, orders and entries stay: they
+     * belong to those records.
+     */
+    public static function uninstall(): void
+    {
+        $sites = is_multisite() ? get_sites(['fields' => 'ids', 'number' => 0]) : [0];
+
+        foreach ($sites as $site) {
+            if ($site !== 0) {
+                switch_to_blog((int) $site);
+            }
+
+            delete_option(Settings::OPTION_KEY);
+            delete_option(StoredKeyPolicy::OPTION);
+            // shortcut: the per-submission pass transients carry a hashed key and expire on their own, an hour by default.
+            delete_transient(StatsClient::CACHE_KEY);
+            self::deactivate();
+
+            if ($site !== 0) {
+                restore_current_blog();
+            }
+        }
+    }
+
+    /**
      * @return iterable<Integration>
      */
     private static function integrations(

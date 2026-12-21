@@ -128,6 +128,10 @@ Yes. The main ones:
 
 The full, annotated list with examples is in README.md.
 
+= What is removed when I delete the plugin? =
+
+Deleting the plugin under Plugins removes its settings, including the secret key and the API key, the stored rules of the site key, the cached statistics and the hourly refresh, on every site of a network. Deactivating it keeps the settings. The fail-open markers on comments, users, orders and form entries stay, and so do the CAPTCHA fields and per-form settings inside your forms, because they belong to those records.
+
 = Where do I report a security issue? =
 
 Please do not post it in an issue or the support forum. Report it privately through [GitHub security advisories](https://github.com/zirkeldesign/privacy-captcha-for-cap/security/advisories/new). We confirm receipt, fix it, and credit you in the changelog unless you prefer not to be named.
