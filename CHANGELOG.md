@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- `uninstall.php`: deleting the plugin removes `cap_captcha_settings` (with the secret and API key), `cap_captcha_key_policy`, the `cap_captcha_stats` transient and the `cap_captcha_refresh_key_policy` event, on every site of a multisite network. The per-submission pass transients expire on their own; the `cap_captcha_fail_open` markers on comments, users, orders and entries are kept.
+
 ## [1.10.2] - 2026-12-15
 
 ### Security

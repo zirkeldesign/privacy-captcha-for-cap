@@ -372,6 +372,48 @@ if (! function_exists('delete_transient')) {
     }
 }
 
+if (! function_exists('wp_clear_scheduled_hook')) {
+    /** Test stub. Records each cleared hook with the current site in $GLOBALS['__cap_cleared_hooks']. */
+    function wp_clear_scheduled_hook(string $hook): int
+    {
+        $GLOBALS['__cap_cleared_hooks'][] = ($GLOBALS['__cap_current_site'] ?? 0).':'.$hook;
+
+        return 1;
+    }
+}
+
+if (! function_exists('get_sites')) {
+    /** Test stub. Site ids come from $GLOBALS['__cap_sites']. */
+    function get_sites(array $args = []): array
+    {
+        return $GLOBALS['__cap_sites'] ?? [];
+    }
+}
+
+if (! function_exists('switch_to_blog')) {
+    /** Test stub. Each site keeps its own options and transients in $GLOBALS['__cap_site_store']. */
+    function switch_to_blog(int $site): bool
+    {
+        $GLOBALS['__cap_site_store'][$GLOBALS['__cap_current_site'] ?? 0] = [$GLOBALS['__cap_options'] ?? [], $GLOBALS['__cap_transients'] ?? []];
+        $GLOBALS['__cap_previous_site'][] = $GLOBALS['__cap_current_site'] ?? 0;
+        $GLOBALS['__cap_current_site'] = $site;
+        [$GLOBALS['__cap_options'], $GLOBALS['__cap_transients']] = $GLOBALS['__cap_site_store'][$site] ?? [[], []];
+
+        return true;
+    }
+}
+
+if (! function_exists('restore_current_blog')) {
+    function restore_current_blog(): bool
+    {
+        $GLOBALS['__cap_site_store'][$GLOBALS['__cap_current_site'] ?? 0] = [$GLOBALS['__cap_options'] ?? [], $GLOBALS['__cap_transients'] ?? []];
+        $GLOBALS['__cap_current_site'] = array_pop($GLOBALS['__cap_previous_site']) ?? 0;
+        [$GLOBALS['__cap_options'], $GLOBALS['__cap_transients']] = $GLOBALS['__cap_site_store'][$GLOBALS['__cap_current_site']] ?? [[], []];
+
+        return true;
+    }
+}
+
 /**
  * Reset the in-memory transient store between tests.
  */
