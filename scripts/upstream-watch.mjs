@@ -87,7 +87,8 @@ try {
         );
     }
 
-    if (!(await siteverifySource()).includes(`error: "${unknownTokenError}"`)) {
+    // Match the string, not the code around it: since 21.12.2026 capd returns it through a deny() helper.
+    if (!new RegExp(`(["'\`])${unknownTokenError}\\1`).test(await siteverifySource())) {
         breaking.push(
             `The Cap server no longer answers an unknown token with "${unknownTokenError}" in ${siteverifySourceUrl}. \`Status\\SecretProbe\` reads that text as an accepted secret, so "Test connection" fails on every site.`,
         );
