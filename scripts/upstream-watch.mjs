@@ -194,8 +194,19 @@ async function siteverifySource() {
 function cdnAssets(pkg) {
     const bundle = readFileSync(join(pkg, 'cap.min.js'), 'utf8');
 
+    // Since 0.1.70 the WASM URL ends in a placeholder (`.../browser/${t}`) and the file names are passed in as literals.
+    const wasmLiterals = [...bundle.matchAll(/["'`]([\w.-]+\.wasm)["'`]/g)].map((m) => m[1]);
+
     return unique([...bundle.matchAll(/https:\/\/cdn\.jsdelivr\.net\/npm\/([^"'`]*)/g)]
-        .map((m) => m[1].split('/').pop())
+        .flatMap((m) => {
+            const file = m[1].split('/').pop();
+            if (!file.includes('${')) {
+                return [file];
+            }
+
+            // A placeholder outside the WASM package, or one with no literal to resolve it, is reported as the whole path.
+            return m[1].startsWith('@cap.js/wasm@') && wasmLiterals.length ? wasmLiterals : [m[1]];
+        })
         .filter(Boolean));
 }
 
